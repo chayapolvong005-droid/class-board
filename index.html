@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ประกาศการบ้านและตารางสอบ</title>
+<meta property="og:title" content="ประกาศการบ้านและตารางสอบ">
+<meta property="og:description" content="ดูการบ้าน กำหนดส่ง และวิชาที่จะสอบ">
+<style>
+:root{--bg:#f4f5fb;--card:#fff;--text:#1d2233;--muted:#666e86;--accent:#4f5bd5;--red:#c92f40;--orange:#a85f00;--green:#1b7a4b;--line:#e3e6f0}
+@media (prefers-color-scheme:dark){:root{--bg:#12141c;--card:#1c1f2b;--text:#eef0f7;--muted:#9ea5bd;--accent:#98a1ff;--red:#ff7482;--orange:#ffb04d;--green:#55d494;--line:#2d3142}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,"Noto Sans Thai",sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:0 0 2px}
+h2{font-size:1.1rem;margin:28px 0 10px}
+.muted{color:var(--muted);font-size:.9rem}
+.card,.notice{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.notice{border-left:5px solid var(--accent);margin-top:16px;white-space:pre-line}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.subject{font-weight:700}
+.badge{white-space:nowrap;font-size:.82rem;font-weight:700;border:1.5px solid currentColor;border-radius:99px;padding:1px 10px}
+.ok{color:var(--green)}.soon{color:var(--orange)}.urgent,.over{color:var(--red)}
+.done .subject,.done .task{text-decoration:line-through;opacity:.5}
+label{display:inline-flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+form input,form textarea{width:100%;margin-bottom:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+.post{white-space:pre-wrap;overflow-wrap:anywhere}
+form button{margin-top:4px}
+button.small{width:auto;padding:8px 14px;margin-top:10px}
+button:disabled{opacity:.5}
+button{width:100%;margin-top:22px;padding:13px;border:0;border-radius:12px;background:var(--accent);color:var(--bg);font:inherit;font-weight:700;cursor:pointer}
+#error{display:none;background:var(--card);border:2px solid var(--red);color:var(--red);border-radius:12px;padding:14px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<main>
+  <div id="error"></div>
+  <h1 id="title">ประกาศการบ้านและตารางสอบ</h1>
+  <div class="muted" id="sub"></div>
+  <div class="notice" id="notice" hidden></div>
+  <section id="board" hidden>
+  <h2>💬 ประกาศจากเพื่อนในกลุ่ม</h2>
+  <form id="form" class="card">
+    <input id="name" maxlength="30" placeholder="ชื่อเล่น" required>
+    <textarea id="text" rows="3" maxlength="500" placeholder="จะประกาศอะไร..." spellcheck="true" required></textarea>
+    <input id="code" type="password" placeholder="รหัสกลุ่ม" required>
+    <button id="send">โพสต์</button>
+    <div id="status" class="muted" role="status"></div>
+  </form>
+  <div id="posts"></div>
+  </section>
+  <h2>📝 วิชาที่จะสอบ</h2>
+  <div id="exams"></div>
+  <h2>📚 การบ้าน</h2>
+  <div id="homework"></div>
+  <h2>😂 มุกพักสมอง</h2>
+  <div class="card"><div id="joke"></div><button id="more" type="button" class="small">ขออีกมุก</button></div>
+  <button id="share" type="button">แชร์ลิงก์ให้เพื่อน</button>
+</main>
+
+<script>
+// ถ้าแก้ข้อมูลแล้วพิมพ์ผิด หน้าเว็บจะบอกบรรทัดที่ผิดแทนการขึ้นจอว่าง
+window.onerror = function (msg, src, line) {
+  var box = document.getElementById("error");
+  if (box.textContent) return;
+  box.style.display = "block";
+  box.textContent = "ข้อมูลในไฟล์มีจุดพิมพ์ผิด แถวๆ บรรทัดที่ " + line + " (เช็กลูกน้ำ เครื่องหมายคำพูด และวงเล็บ)";
+};
+</script>
+
+<script>
+/* =============== แก้ข้อมูลตรงนี้ =============== */
+const TITLE = "ประกาศการบ้านและตารางสอบ";
+const ROOM = "ห้องของเรา";
+const UPDATED = "2026-12-26";                 // วันที่แก้ล่าสุด (ปี-เดือน-วัน ใช้ ค.ศ.)
+const NOTICE = "";                            // ข้อความประกาศด้านบน ไม่มีให้เว้นว่าง
+
+const EXAMS = [
+  // { subject: "วิชา", date: "2027-01-12", time: "08:30", topics: "เรื่องที่สอบ" },
+];
+
+const HOMEWORK = [
+  // { subject: "วิชา", task: "งานที่ต้องทำ", due: "2027-01-05" },
+];
+// ให้ทั้งกลุ่มโพสต์ได้: ใส่ลิงก์ Apps Script (ลงท้ายด้วย /exec) ระหว่างเครื่องหมายคำพูด
+const API_URL = "";
+
+const JOKES = [
+  "ครู: การบ้านอยู่ไหน?\nนักเรียน: อยู่บ้านครับ ก็มันชื่อการบ้าน เลยไม่ยอมมาโรงเรียน",
+  "เพื่อน: อ่านหนังสือสอบถึงไหนแล้ว?\nเรา: ถึงหน้าปกแล้ว กำลังรวบรวมความกล้าเปิด",
+  "ทำไมหนังสือเลขดูเครียดตลอด?\nเพราะข้างในมีแต่ปัญหา",
+  "ดินสอกลัวกบแบบไหนที่สุด?\nกบเหลาดินสอ",
+  "ข้อสอบยากแค่ไหนก็ไม่เหงา\nเพราะยังมีข้อ ค. อยู่เป็นเพื่อน",
+  "นาฬิกาห้องเรียนเดินช้าตอนคาบเลข\nเพราะมันก็กำลังคิดอยู่เหมือนกัน",
+];
+/* =============== จบส่วนที่ต้องแก้ =============== */
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const toDate = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(y, m - 1, d); };
+const daysLeft = s => { const n = new Date(); return Math.round((toDate(s) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5); };
+const thai = s => isNaN(toDate(s)) ? "วันที่ไม่ถูกต้อง" : toDate(s).toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+function badge(n) {
+  if (isNaN(n)) return ["เช็กวันที่", "over"];
+  if (n < 0) return ["เลยกำหนด", "over"];
+  if (n === 0) return ["วันนี้", "urgent"];
+  if (n === 1) return ["พรุ่งนี้", "urgent"];
+  return ["อีก " + n + " วัน", n <= 3 ? "soon" : "ok"];
+}
+function card(subject, dateText, detail, n) {
+  const c = el("div", "card"), row = el("div", "row"), left = el("div");
+  const [text, cls] = badge(n);
+  left.append(el("div", "subject", subject), el("div", "muted", dateText));
+  row.append(left, el("span", "badge " + cls, text));
+  c.append(row);
+  if (detail) c.append(el("div", "task", detail));
+  return c;
+}
+
+let done = {};
+try { done = JSON.parse(localStorage.getItem("hwDone")) || {}; } catch (e) {}
+
+document.title = $("title").textContent = TITLE;
+$("sub").textContent = ROOM + " · อัปเดต " + thai(UPDATED);
+if (NOTICE) { $("notice").hidden = false; $("notice").textContent = "📢 " + NOTICE; }
+
+// สอบที่ผ่านไปแล้วจะซ่อนเอง
+const exams = EXAMS.filter(x => !(daysLeft(x.date) < 0)).sort((a, b) => toDate(a.date) - toDate(b.date));
+exams.forEach(x => $("exams").append(card(x.subject, thai(x.date) + (x.time ? " เวลา " + x.time + "\u00a0น." : ""), x.topics, daysLeft(x.date))));
+if (!exams.length) $("exams").append(el("div", "card muted", "ยังไม่มีกำหนดสอบ"));
+
+// การบ้านที่เลยกำหนดเกิน 7 วันจะซ่อนเอง
+const list = HOMEWORK.filter(x => !(daysLeft(x.due) < -7)).sort((a, b) => toDate(a.due) - toDate(b.due));
+list.forEach(x => {
+  const key = x.subject + "|" + x.task + "|" + x.due;
+  const c = card(x.subject, "ส่ง " + thai(x.due), x.task, daysLeft(x.due));
+  const label = el("label"), box = el("input");
+  box.type = "checkbox"; box.checked = !!done[key];
+  c.classList.toggle("done", box.checked);
+  box.onchange = () => {
+    done[key] = box.checked; c.classList.toggle("done", box.checked);
+    try { localStorage.setItem("hwDone", JSON.stringify(done)); } catch (e) {}
+  };
+  label.append(box, document.createTextNode("ทำแล้ว"));
+  c.append(label);
+  $("homework").append(c);
+});
+if (!list.length) $("homework").append(el("div", "card muted", "ไม่มีการบ้านค้าง 🎉"));
+
+let joke = Math.floor(Date.now() / 864e5);
+const showJoke = () => { $("joke").className = "post"; $("joke").textContent = JOKES[joke % JOKES.length]; };
+$("more").onclick = () => { joke++; showJoke(); };
+showJoke();
+
+const note = text => $("posts").replaceChildren(el("div", "card muted", text));
+async function loadPosts() {
+  try {
+    const posts = await (await fetch(API_URL)).json();
+    if (!posts.length) return note("ยังไม่มีใครโพสต์ เป็นคนแรกเลย!");
+    $("posts").replaceChildren(...posts.map(p => {
+      const c = el("div", "card");
+      const when = new Date(p.time).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
+      c.append(el("div", "subject", p.name), el("div", "post", p.text), el("div", "muted", when));
+      return c;
+    }));
+  } catch (e) { note("โหลดประกาศไม่ได้ ลองรีเฟรชอีกครั้ง"); }
+}
+if (API_URL) {
+  $("board").hidden = false;
+  try { $("name").value = localStorage.getItem("nickname") || ""; } catch (e) {}
+  loadPosts();
+  $("form").onsubmit = async ev => {
+    ev.preventDefault();
+    $("send").disabled = true; $("status").textContent = "กำลังส่ง...";
+    try {
+      const body = JSON.stringify({ name: $("name").value, text: $("text").value, code: $("code").value });
+      const r = await (await fetch(API_URL, { method: "POST", body })).json();
+      $("status").textContent = r.ok ? "โพสต์แล้ว ✓" : r.error;
+      if (r.ok) {
+        $("text").value = "";
+        try { localStorage.setItem("nickname", $("name").value); } catch (e) {}
+        await loadPosts();
+      }
+    } catch (e) { $("status").textContent = "ส่งไม่สำเร็จ ลองใหม่อีกครั้ง"; }
+    $("send").disabled = false;
+  };
+}
+
+$("share").onclick = async () => {
+  try {
+    if (navigator.share) await navigator.share({ title: TITLE, url: location.href });
+    else { await navigator.clipboard.writeText(location.href); $("share").textContent = "คัดลอกลิงก์แล้ว ✓"; }
+  } catch (e) {}
+};
+</script>
+</body>
+</html>
